@@ -7,6 +7,7 @@ import {
   type MidiPort,
   type MidiTransport,
 } from "@tonehub/midi-core";
+import { alsaClientName, getLinuxMidiMetadata } from "./linux-midi-metadata.js";
 import { getWindowsMidiMetadata, type WindowsMidiMetadata } from "./windows-midi-metadata.js";
 
 type OpenConnection = MidiInputConnection | MidiOutputConnection;
@@ -113,7 +114,9 @@ function createPort(
   name: string,
   metadata: ReadonlyMap<string, WindowsMidiMetadata>,
 ): MidiPort {
-  const identity = metadata.get(name);
+  const clientName = alsaClientName(name);
+  const identity =
+    metadata.get(name) ?? (clientName === undefined ? undefined : metadata.get(clientName));
   return {
     id: portId(direction, index),
     direction,
@@ -133,7 +136,10 @@ export class NodeMidiTransport implements MidiTransport {
   #lastSendAtMs = 0;
 
   async listPorts(): Promise<readonly MidiPort[]> {
-    const metadata = uniqueMetadataByName(await getWindowsMidiMetadata());
+    const metadata = uniqueMetadataByName([
+      ...(await getWindowsMidiMetadata()),
+      ...(await getLinuxMidiMetadata()),
+    ]);
     const names = scanPortNames();
     const ports: MidiPort[] = [];
     names.input.forEach((name, index) => {
